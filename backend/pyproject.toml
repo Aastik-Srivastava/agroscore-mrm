@@ -1,0 +1,41 @@
+[project]
+name = "agroscore-mrm"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "aastik srivastava", email = "70837790+Aastik-Srivastava@users.noreply.github.com" }
+]
+requires-python = ">=3.11"
+dependencies = [
+    "duckdb>=2.0.1",
+    "fastapi>=0.168.4",
+    "httpx>=0.29.0",
+    "jinja2>=3.1.6",
+    "mcp[cli]>=2.4.1",
+    "numpy>=2.4.6",
+    "pandas>=3.1.2",
+    "pyarrow>=27.0.0",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+    "scikit-learn>=1.9.1",
+    "scipy>=1.17.1",
+    "shap>=0.51.0",
+    "uvicorn>=0.58.0",
+    "xgboost>=3.2.0",
+]
+
+[project.scripts]
+agroscore-mrm = "agroscore_mrm:main"
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "mypy>=2.5.0",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.8",
+]
