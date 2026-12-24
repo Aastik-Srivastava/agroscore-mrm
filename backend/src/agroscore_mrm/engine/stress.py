@@ -244,7 +244,7 @@ def run_stress_test(
         has_adverse and not has_favorable and mean_pd_stress < mean_pd_base - 1e-6
     )
     inversion_note = (
-        f"Adverse shock lowered mean PD by {mean_pd_stress - mean_pd_base:+.4f} "
+        f"Adverse shock lowered mean PD by {abs(mean_pd_stress - mean_pd_base):.4f} "
         f"(max PSI={max_psi:.2f} on {max_psi_feat}); caused by unconstrained XGBoost "
         "leaf extrapolation under OOD shift, not a shock-sign inversion."
         if inversion_warning

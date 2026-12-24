@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 from fastapi import APIRouter, HTTPException, Query, Request
 
+from agroscore_mrm.audit.memo_builder import build_sr11_7_memo
 from agroscore_mrm.config import DISTRICT_TO_REGION, settings
 from agroscore_mrm.data_feeds.agmarknet import fetch_agmarknet_prices
 from agroscore_mrm.data_feeds.http_client import TelemetryFetchError
@@ -35,6 +36,8 @@ from agroscore_mrm.engine.stress import (
 )
 from agroscore_mrm.schemas import (
     ApiResponse,
+    AuditExportData,
+    AuditExportRequest,
     BenchmarkFileInfo,
     BenchmarksData,
     CalibrationData,
@@ -725,3 +728,75 @@ def get_run(request: Request, run_id: str) -> ApiResponse[RiskRunDetail]:
         data_boundary=row["data_boundary"],
     )
     return ApiResponse(meta=meta, data=RiskRunDetail(**row))
+
+
+# ---------------------------------------------------------------------------
+# Audit Export (SR 11-7 Memo)
+# ---------------------------------------------------------------------------
+@router.post("/audit/export", response_model=ApiResponse[AuditExportData])
+def post_audit_export(
+    request: Request,
+    body: AuditExportRequest,
+) -> ApiResponse[AuditExportData]:
+    if body.district not in DISTRICT_TO_REGION:
+        raise HTTPException(status_code=404, detail=f"Unknown district '{body.district}'.")
+
+    store: TelemetryStore = request.app.state.store
+    run_id: str | None = body.run_id
+    input_sha: str | None = None
+    scenario_id: str | None = body.scenario_id
+    shock: ShockVector | None = None
+
+    if run_id is not None:
+        persisted = store.get_risk_run(run_id)
+        if persisted is None:
+            raise HTTPException(status_code=404, detail=f"Run '{run_id}' not found.")
+        payload = persisted["payload"]
+        scenario_id = payload.get("scenario_id")
+        input_sha = persisted["input_sha256"]
+        if "shock" in payload and isinstance(payload["shock"], dict):
+            shock = ShockVector(**payload["shock"])
+    elif body.shock is not None:
+        shock = ShockVector(
+            rainfall_shock_pct=body.shock.rainfall_shock_pct,
+            temp_shock_c=body.shock.temp_shock_c,
+            price_shock_pct=body.shock.price_shock_pct,
+            soil_moisture_shock_pct=body.shock.soil_moisture_shock_pct,
+            lgd_pct=body.shock.lgd_pct,
+            pd_cutoff=body.shock.pd_cutoff,
+            rho=body.shock.rho,
+        )
+    elif scenario_id is not None and scenario_id not in CANONICAL_SCENARIOS:
+        raise HTTPException(status_code=404, detail=f"Unknown scenario_id '{scenario_id}'.")
+
+    markdown, memo_meta = build_sr11_7_memo(
+        booster=request.app.state.booster,
+        train_df=request.app.state.train_df,
+        test_df=request.app.state.test_df,
+        preds_df=request.app.state.preds_df,
+        ood_detector=request.app.state.ood_detector,
+        manifest=request.app.state.manifest,
+        manifest_sha256=request.app.state.manifest_sha256,
+        district=body.district,
+        scenario_id=scenario_id,
+        shock=shock,
+        run_id=run_id,
+        input_sha256=input_sha,
+    )
+    final_run_id = memo_meta["run_id"]
+    filename = f"sr11_7_memo_{final_run_id}.md"
+    meta = ProvenanceMeta(
+        run_id=final_run_id,
+        source="audit_sr11_7_memo_builder",
+        is_cached=run_id is not None,
+        input_sha256=memo_meta["input_sha256"],
+    )
+    return ApiResponse(
+        meta=meta,
+        data=AuditExportData(
+            run_id=final_run_id,
+            filename=filename,
+            verdict=memo_meta["verdict"],
+            markdown=markdown,
+        ),
+    )

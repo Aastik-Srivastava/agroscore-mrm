@@ -150,3 +150,27 @@ def test_climate_telemetry_offline_degraded_fallback(
     assert body["meta"]["is_cached"] is True
     assert body["meta"]["fallback_reason"] is not None
     assert body["data"]["drift_domain"] == "live_telemetry_vs_10yr_climatology"
+
+
+def test_audit_export_by_scenario_and_run_id(client: TestClient) -> None:
+    # 1. Export directly by scenario_id=severe_drought
+    exp_resp = client.post(
+        "/api/v1/audit/export",
+        json={"scenario_id": "severe_drought", "district": "Lucknow"},
+    )
+    assert exp_resp.status_code == 200
+    exp_body = exp_resp.json()
+    _assert_envelope(exp_body)
+    md = exp_body["data"]["markdown"]
+    assert exp_body["data"]["verdict"] == "RED"
+    assert "SR 11-7 Model Validation" in md
+    assert "synthetic_cohort_live_telemetry" in md
+    assert "inversion_warning=True" in md
+    assert "Reproducibility Appendix (SHA-256)" in md
+
+    # 2. Export by persisted run_id
+    stress_resp = client.post("/api/v1/stress/run", json={"scenario_id": "el_nino_2023"})
+    run_id = stress_resp.json()["meta"]["run_id"]
+    run_exp = client.post("/api/v1/audit/export", json={"run_id": run_id})
+    assert run_exp.status_code == 200
+    assert run_exp.json()["data"]["run_id"] == run_id

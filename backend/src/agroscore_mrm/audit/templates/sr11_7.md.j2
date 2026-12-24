@@ -1,0 +1,120 @@
+# SR 11-7 Model Validation & Regime-Shift Governance Memo
+
+**Run ID:** `{{ run_id }}`  
+**Generated At:** {{ generated_at }}  
+**Scenario / District:** {{ scenario_label }} ({{ district }})  
+**Governance Verdict:** **{{ verdict }}**
+
+---
+
+## 1. Executive Summary
+
+This validation memo evaluates the frozen AgroScore XGBoost PD model (`{{ model_version }}`) under scenario `{{ scenario_label }}` for district **{{ district }}**.
+
+- **Governance Verdict:** **{{ verdict }}** ({{ verdict_reason }})
+- **Worst Feature Drift:** `{{ worst_drift_status }}` (Max PSI = `{{ "%.4f"|format(max_psi) }}`)
+- **OOT Calibration (ECE-10 / Brier):** `{{ "%.4f"|format(calibration.ece_10) }}` / `{{ "%.4f"|format(calibration.brier_score) }}`
+- **Ledoit-Wolf OOD Share (Stressed):** `{{ "%.2f"|format(ood_rate * 100.0) }}%` (99th-pct train threshold = `{{ "%.3f"|format(ood_threshold) }}`)
+- **SHAP Rank Conformance:** Spearman $\rho$ = `{{ "%.4f"|format(shap.spearman_rho) }}`, Kendall $\tau$ = `{{ "%.4f"|format(shap.kendall_tau) }}`, Top-5 Jaccard = `{{ "%.2f"|format(shap.top5_jaccard) }}`
+
+---
+
+## 2. Explicit Data Boundary
+
+> **Data Boundary:** `{{ data_boundary }}`  
+> Live meteorological and mandi telemetry (Open-Meteo ERA5/Forecast, NASA POWER, `data.gov.in` Agmarknet) are real physical observations monitored in their own units. Borrower cohort features, default labels, and stress-test loss distributions are **synthetic paper-benchmark data** (`AgroScore_Research_Paper`), not proprietary bank loan-book records.
+
+---
+
+## 3. Model & Split Metadata
+
+| Field | Value |
+| :--- | :--- |
+| Model Version | `{{ model_version }}` |
+| Split Policy | `{{ split_policy }}` |
+| Train Prevalence | `{{ "%.4f"|format(train_prevalence) }}` |
+| OOT Test Prevalence | `{{ "%.4f"|format(test_prevalence) }}` |
+| Train / Test Rows | `{{ n_train }}` / `{{ n_test }}` |
+
+---
+
+## 4. Feature Drift Table (`stressed_vs_baseline_cohort`)
+
+| Feature | PSI | Status | KS Stat | KS p-value | Norm. Wasserstein |
+| :--- | ---: | :--- | ---: | ---: | ---: |
+{% for f in drift_features -%}
+| `{{ f.feature }}` | {{ "%.4f"|format(f.psi) }} | **{{ f.status }}** | {{ "%.4f"|format(f.ks_stat) }} | {{ "%.4g"|format(f.ks_pvalue) }} | {{ "%.4f"|format(f.wasserstein_norm) }} |
+{% endfor %}
+
+---
+
+## 5. Calibration & OOD Findings
+
+- **Brier Score:** `{{ "%.4f"|format(calibration.brier_score) }}` (BSS = `{{ "%.4f"|format(calibration.brier_skill_score) }}`)
+- **Log-Loss:** `{{ "%.4f"|format(calibration.log_loss) }}`
+- **ECE-10:** `{{ "%.4f"|format(calibration.ece_10) }}`
+- **Observed / Expected (O/E) Ratio:** `{{ "%.4f"|format(calibration.oe_ratio) }}` (Observed = `{{ "%.4f"|format(calibration.observed_rate) }}`, Expected = `{{ "%.4f"|format(calibration.expected_rate) }}`)
+- **Train-Fitted Ledoit-Wolf OOD Rate:** `{{ "%.2f"|format(ood_rate * 100.0) }}%` (`{{ n_ood }}` / `{{ n_total }}` rows above threshold `{{ "%.3f"|format(ood_threshold) }}`)
+
+---
+
+## 6. Portfolio Stress Loss Table (`{{ exposure_unit }}`)
+
+| Metric | Value (`{{ exposure_unit }}`) |
+| :--- | ---: |
+| Mean PD (Baseline -> Stressed) | {{ "%.4f"|format(mean_pd_baseline) }} -> {{ "%.4f"|format(mean_pd_stressed) }} |
+| Approval Rate (Baseline -> Stressed) | {{ "%.2f"|format(approval_rate_baseline * 100.0) }}% -> {{ "%.2f"|format(approval_rate_stressed * 100.0) }}% |
+| Baseline Expected Loss (EL) | {{ "%.4f"|format(baseline_el) }} |
+| Climate Delta | {{ "%+.4f"|format(climate_delta) }} |
+| Price Delta | {{ "%+.4f"|format(price_delta) }} |
+| LGD Delta | {{ "%+.4f"|format(lgd_delta) }} |
+| **Stressed Expected Loss (EL)** | **{{ "%.4f"|format(stressed_el) }}** |
+| Monte Carlo $\text{VaR}_{95}$ | {{ "%.4f"|format(var_95) }} |
+| Monte Carlo $\text{VaR}_{99}$ | {{ "%.4f"|format(var_99) }} |
+| Monte Carlo $\text{ES}_{95}$ | {{ "%.4f"|format(es_95) }} |
+
+---
+
+## 7. Non-Monotonicity / Extrapolation Flag
+
+{% if inversion_warning -%}
+> **WARNING — NON-MONOTONICITY / OOD EXTRAPOLATION DETECTED (`inversion_warning=True`)**  
+> {{ inversion_note }}
+{% else -%}
+No adverse-shock PD inversion detected (`inversion_warning=False`).
+{% endif %}
+
+---
+
+## 8. SHAP Rank-Stability Check
+
+- **Spearman $\rho$:** `{{ "%.4f"|format(shap.spearman_rho) }}`
+- **Kendall $\tau$:** `{{ "%.4f"|format(shap.kendall_tau) }}`
+- **Top-5 Jaccard:** `{{ "%.2f"|format(shap.top5_jaccard) }}`
+- **Baseline Top-5:** {{ shap.baseline_top5 | join(", ") }}
+- **Stressed Top-5:** {{ shap.stressed_top5 | join(", ") }}
+
+---
+
+## 9. Governance Recommendation
+
+{{ governance_recommendation }}
+
+{% if llm_commentary -%}
+---
+
+## 10. Optional Qualitative Commentary (LLM Narrator — Non-Authoritative)
+
+{{ llm_commentary }}
+{% endif %}
+
+---
+
+## Reproducibility Appendix (SHA-256)
+
+| Artifact / Input | SHA-256 / Identifier |
+| :--- | :--- |
+| `run_id` | `{{ run_id }}` |
+| `input_sha256` | `{{ input_sha256 }}` |
+| `git_sha` | `{{ git_sha }}` |
+| `manifest_sha256` | `{{ manifest_sha256 }}` |

@@ -299,3 +299,20 @@ class RiskRunSummary(BaseModel):
 
 class RiskRunDetail(RiskRunSummary):
     payload: dict[str, Any]
+
+
+# ---------------------------------------------------------------------------
+# Audit Export
+# ---------------------------------------------------------------------------
+class AuditExportRequest(BaseModel):
+    run_id: str | None = None
+    scenario_id: str | None = None
+    district: str = "Lucknow"
+    shock: ShockVectorInput | None = None
+
+
+class AuditExportData(BaseModel):
+    run_id: str
+    filename: str
+    verdict: str
+    markdown: str
