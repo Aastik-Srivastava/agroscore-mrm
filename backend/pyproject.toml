@@ -39,3 +39,10 @@ dev = [
     "pytest-asyncio>=1.5.0",
     "ruff>=0.17.8",
 ]
+
+[tool.ruff]
+extend-exclude = ["src/agroscore_mrm/vendor_paper"]
+
+[tool.mypy]
+exclude = ["src/agroscore_mrm/vendor_paper"]
+ignore_missing_imports = true
