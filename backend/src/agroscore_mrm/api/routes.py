@@ -16,7 +16,6 @@ from agroscore_mrm.data_feeds.agmarknet import fetch_agmarknet_prices
 from agroscore_mrm.data_feeds.http_client import TelemetryFetchError
 from agroscore_mrm.data_feeds.open_meteo import (
     attach_anomaly_zscores,
-    compute_seasonal_normals,
     fetch_district_live_weather,
 )
 from agroscore_mrm.engine.calibration import compute_calibration_report
@@ -124,7 +123,10 @@ def get_health(request: Request) -> ApiResponse[HealthData]:
 
     snap_dir = settings.snapshots_dir
     snapshots = {
-        "era5_5dist_10yr": (snap_dir / "era5_5dist_10yr.parquet").exists(),
+        "open_meteo_5dist": (snap_dir / "open_meteo_5dist.parquet").exists(),
+        "open_meteo_baseline_5dist": (
+            snap_dir / "open_meteo_baseline_5dist.parquet"
+        ).exists(),
         "agmarknet_5dist": (snap_dir / "agmarknet_5dist.parquet").exists(),
     }
     manifest_sha: str = request.app.state.manifest_sha256
@@ -169,14 +171,11 @@ async def get_climate_telemetry(
             source = "duckdb_climate_cache"
 
     if df.empty:
-        snap_path = settings.snapshots_dir / "era5_5dist_10yr.parquet"
-        normals_df: pd.DataFrame | None = None
-        snap_district = pd.DataFrame()
-        if snap_path.exists():
-            snap_all = pd.read_parquet(snap_path)
-            snap_district = snap_all[snap_all["district"] == district].reset_index(drop=True)
-            if not snap_district.empty:
-                normals_df = compute_seasonal_normals(snap_district)
+        snap_dir = settings.snapshots_dir
+        normals_path = snap_dir / "open_meteo_baseline_5dist.parquet"
+        normals_df = (
+            pd.read_parquet(normals_path) if normals_path.exists() else pd.DataFrame()
+        )
 
         try:
             df, prov = await fetch_district_live_weather(
@@ -196,14 +195,49 @@ async def get_climate_telemetry(
         except (TelemetryFetchError, OSError, ValueError) as exc:
             is_cached = True
             fallback_reason = f"offline_or_upstream_error: {type(exc).__name__}"
-            if not snap_district.empty:
-                df = snap_district.tail(window_days).reset_index(drop=True)
-                if normals_df is not None:
+            live_path = snap_dir / "open_meteo_5dist.parquet"
+            if live_path.exists():
+                live_all = pd.read_parquet(live_path)
+                snapshot_columns = [
+                    "district",
+                    "obs_date",
+                    "source",
+                    "temperature_2m_max",
+                    "temperature_2m_min",
+                    "temperature_2m_mean",
+                    "precipitation_sum",
+                    "et0_fao_evapotranspiration",
+                    "soil_moisture_0_to_100cm",
+                ]
+                available_columns = [
+                    column for column in snapshot_columns if column in live_all.columns
+                ]
+                df = live_all.loc[
+                    live_all["district"] == district, available_columns
+                ].tail(window_days).reset_index(drop=True)
+                if not df.empty:
                     df = attach_anomaly_zscores(df, normals_df)
-                source = "parquet_snapshot_era5_5dist_10yr"
+                source = "parquet_snapshot_open_meteo_5dist"
             else:
                 df = pd.DataFrame()
                 source = "degraded_empty_climate"
+
+    df = df.rename(
+        columns={
+            "obs_date": "date",
+            "temperature_2m_mean": "temp_mean_c",
+            "precipitation_sum": "precip_mm",
+            "et0_fao_evapotranspiration": "et0_mm",
+            "soil_moisture_0_to_100cm": "soil_moisture_m3",
+            "temperature_2m_mean_z": "temp_mean_c_z",
+            "precipitation_sum_z": "precip_mm_z",
+            "et0_fao_evapotranspiration_z": "et0_mm_z",
+            "soil_moisture_0_to_100cm_z": "soil_moisture_m3_z",
+            "temperature_2m_mean_p10": "p10",
+            "temperature_2m_mean_p90": "p90",
+            "source": "source_layer",
+        }
+    )
 
     rows: list[ClimateTelemetryRow] = []
     for _, r in df.iterrows():
@@ -226,6 +260,11 @@ async def get_climate_telemetry(
                     float(r["soil_moisture_m3_z"])
                     if pd.notna(r.get("soil_moisture_m3_z"))
                     else None
+                ),
+                p10=float(r["p10"]) if pd.notna(r.get("p10")) else None,
+                p90=float(r["p90"]) if pd.notna(r.get("p90")) else None,
+                source_layer=(
+                    str(r["source_layer"]) if pd.notna(r.get("source_layer")) else None
                 ),
             )
         )

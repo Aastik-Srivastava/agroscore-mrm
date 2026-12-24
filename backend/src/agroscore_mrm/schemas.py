@@ -75,6 +75,9 @@ class ClimateTelemetryRow(BaseModel):
     precip_mm_z: float | None = None
     et0_mm_z: float | None = None
     soil_moisture_m3_z: float | None = None
+    p10: float | None = None
+    p90: float | None = None
+    source_layer: str | None = None
 
 
 class ClimateTelemetryData(BaseModel):

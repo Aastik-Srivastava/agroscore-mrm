@@ -48,6 +48,11 @@ def test_health_and_cors(client: TestClient) -> None:
     _assert_envelope(body)
     assert body["data"]["service"] == "agroscore-mrm"
     assert body["data"]["duckdb_status"] == "ok"
+    assert set(body["data"]["snapshots"]) == {
+        "open_meteo_5dist",
+        "open_meteo_baseline_5dist",
+        "agmarknet_5dist",
+    }
 
 
 def test_calibration_matches_manifest(client: TestClient) -> None:
@@ -135,7 +140,7 @@ def test_errors_404_and_422(client: TestClient) -> None:
     )
 
 
-def test_climate_telemetry_offline_degraded_fallback(
+def test_climate_telemetry_offline_snapshot_fallback(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     async def _boom(*_args: Any, **_kwargs: Any) -> Any:
@@ -150,6 +155,13 @@ def test_climate_telemetry_offline_degraded_fallback(
     assert body["meta"]["is_cached"] is True
     assert body["meta"]["fallback_reason"] is not None
     assert body["data"]["drift_domain"] == "live_telemetry_vs_10yr_climatology"
+    assert body["data"]["row_count"] > 0
+    row = body["data"]["rows"][-1]
+    assert row["temp_mean_c"] is not None
+    assert row["temp_mean_c_z"] is not None
+    assert row["p10"] is not None
+    assert row["p90"] is not None
+    assert row["source_layer"] == "open_meteo_archive"
 
 
 def test_audit_export_by_scenario_and_run_id(client: TestClient) -> None:
