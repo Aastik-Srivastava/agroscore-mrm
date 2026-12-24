@@ -281,3 +281,27 @@ class TelemetryStore:
             "input_sha256": row[5],
             "payload": json.loads(row[6]),
         }
+
+    def list_risk_runs(self, limit: int = 50) -> list[dict[str, Any]]:
+        """List recent persisted risk runs ordered by creation time descending."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT run_id, created_at, source, model_version, data_boundary, input_sha256
+                FROM risk_runs
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                [limit],
+            ).fetchall()
+        return [
+            {
+                "run_id": r[0],
+                "created_at": r[1].isoformat(),
+                "source": r[2],
+                "model_version": r[3],
+                "data_boundary": r[4],
+                "input_sha256": r[5],
+            }
+            for r in rows
+        ]

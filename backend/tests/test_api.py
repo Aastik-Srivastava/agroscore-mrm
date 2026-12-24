@@ -1,0 +1,152 @@
+"""FastAPI v1 integration tests with temporary DuckDB and mocked outbound HTTP feeds."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from agroscore_mrm.api.main import create_app
+from agroscore_mrm.data_feeds.http_client import TelemetryFetchError
+
+
+@pytest.fixture()
+def client(tmp_path: Path) -> Iterator[TestClient]:
+    app = create_app(db_path=tmp_path / "test_api.duckdb")
+    with TestClient(app) as tc:
+        yield tc
+
+
+def _assert_envelope(payload: dict[str, Any]) -> None:
+    assert "meta" in payload
+    assert "data" in payload
+    meta = payload["meta"]
+    for key in (
+        "run_id",
+        "source",
+        "fetched_at",
+        "is_cached",
+        "input_sha256",
+        "model_version",
+        "data_boundary",
+    ):
+        assert key in meta
+    assert meta["data_boundary"] == "synthetic_cohort_live_telemetry"
+
+
+def test_health_and_cors(client: TestClient) -> None:
+    resp = client.get(
+        "/api/v1/health",
+        headers={"Origin": "http://localhost:5173"},
+    )
+    assert resp.status_code == 200
+    assert resp.headers.get("access-control-allow-origin") == "http://localhost:5173"
+    body = resp.json()
+    _assert_envelope(body)
+    assert body["data"]["service"] == "agroscore-mrm"
+    assert body["data"]["duckdb_status"] == "ok"
+
+
+def test_calibration_matches_manifest(client: TestClient) -> None:
+    resp = client.get("/api/v1/calibration")
+    assert resp.status_code == 200
+    body = resp.json()
+    _assert_envelope(body)
+    data = body["data"]
+    assert data["brier_score"] == pytest.approx(0.1308, abs=0.005)
+    assert data["ece_10"] == pytest.approx(0.0521, abs=0.005)
+    assert len(data["reliability_bins"]) == 10
+
+
+def test_stress_run_severe_drought_and_runs_roundtrip(client: TestClient) -> None:
+    resp = client.post("/api/v1/stress/run", json={"scenario_id": "severe_drought"})
+    assert resp.status_code == 200
+    body = resp.json()
+    _assert_envelope(body)
+    data = body["data"]
+    assert data["inversion_warning"] is True
+    assert data["inversion_note"] is not None
+    assert data["unit"] == "normalized_exposure_units"
+    assert data["drift_domain"] == "stressed_vs_baseline_cohort"
+
+    run_id = body["meta"]["run_id"]
+
+    list_resp = client.get("/api/v1/runs")
+    assert list_resp.status_code == 200
+    assert any(r["run_id"] == run_id for r in list_resp.json()["data"])
+
+    detail_resp = client.get(f"/api/v1/runs/{run_id}")
+    assert detail_resp.status_code == 200
+    detail = detail_resp.json()["data"]
+    assert detail["run_id"] == run_id
+    assert detail["payload"]["inversion_warning"] is True
+
+
+def test_drift_ood_and_shap_endpoints(client: TestClient) -> None:
+    drift_resp = client.post("/api/v1/drift", json={"scenario_id": "el_nino_2023"})
+    assert drift_resp.status_code == 200
+    assert drift_resp.json()["data"]["drift_domain"] == "stressed_vs_baseline_cohort"
+
+    ood_resp = client.post("/api/v1/ood/check", json={"scenario_id": "el_nino_2023"})
+    assert ood_resp.status_code == 200
+    assert ood_resp.json()["data"]["threshold"] > 0.0
+
+    shap_resp = client.post("/api/v1/shap/conformance", json={"scenario_id": "el_nino_2023"})
+    assert shap_resp.status_code == 200
+    assert -1.0 <= shap_resp.json()["data"]["spearman_rho"] <= 1.0
+
+
+def test_recourse_candidates_and_counterfactual(client: TestClient) -> None:
+    cand_resp = client.get("/api/v1/recourse/candidates?pd_cutoff=0.20&limit=5")
+    assert cand_resp.status_code == 200
+    cands = cand_resp.json()["data"]["candidates"]
+    assert len(cands) > 0
+
+    idx = cands[0]["profile_index"]
+    rec_resp = client.post("/api/v1/recourse", json={"profile_index": idx, "pd_cutoff": 0.20})
+    assert rec_resp.status_code == 200
+    rec = rec_resp.json()["data"]
+    assert rec["profile_index"] == idx
+    assert rec["initial_pd"] >= 0.20
+
+
+def test_benchmarks_and_path_traversal_rejected(client: TestClient) -> None:
+    idx_resp = client.get("/api/v1/benchmarks")
+    assert idx_resp.status_code == 200
+    assert isinstance(idx_resp.json()["data"]["files"], list)
+
+    trav_resp = client.get("/api/v1/benchmarks?file=../model_manifest.json")
+    assert trav_resp.status_code in (400, 404)
+
+
+def test_errors_404_and_422(client: TestClient) -> None:
+    assert client.get("/api/v1/runs/nonexistent_id").status_code == 404
+    assert client.get("/api/v1/telemetry/climate?district=Atlantis").status_code == 404
+    assert client.get("/api/v1/telemetry/mandi?district=Atlantis").status_code == 404
+    assert (
+        client.post(
+            "/api/v1/stress/run",
+            json={"shock": {"rainfall_shock_pct": -999.0}},
+        ).status_code
+        == 422
+    )
+
+
+def test_climate_telemetry_offline_degraded_fallback(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def _boom(*_args: Any, **_kwargs: Any) -> Any:
+        raise TelemetryFetchError("offline")
+
+    monkeypatch.setattr("agroscore_mrm.api.routes.fetch_district_live_weather", _boom)
+
+    resp = client.get("/api/v1/telemetry/climate?district=Lucknow&window_days=30")
+    assert resp.status_code == 200
+    body = resp.json()
+    _assert_envelope(body)
+    assert body["meta"]["is_cached"] is True
+    assert body["meta"]["fallback_reason"] is not None
+    assert body["data"]["drift_domain"] == "live_telemetry_vs_10yr_climatology"
