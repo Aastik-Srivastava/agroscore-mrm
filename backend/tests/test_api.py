@@ -6,10 +6,12 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
 from agroscore_mrm.api.main import create_app
+from agroscore_mrm.config import settings
 from agroscore_mrm.data_feeds.http_client import TelemetryFetchError
 
 
@@ -53,6 +55,29 @@ def test_health_and_cors(client: TestClient) -> None:
         "open_meteo_baseline_5dist",
         "agmarknet_5dist",
     }
+
+
+def test_health_does_not_report_empty_agmarknet_snapshot(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "snapshots_dir", tmp_path)
+    pd.DataFrame(
+        columns=[
+            "market_date",
+            "state",
+            "district",
+            "market",
+            "commodity",
+            "variety",
+            "min_price",
+            "max_price",
+            "modal_price",
+        ]
+    ).to_parquet(tmp_path / "agmarknet_5dist.parquet", index=False)
+
+    resp = client.get("/api/v1/health")
+    assert resp.status_code == 200
+    assert resp.json()["data"]["snapshots"]["agmarknet_5dist"] is False
 
 
 def test_calibration_matches_manifest(client: TestClient) -> None:
@@ -162,6 +187,75 @@ def test_climate_telemetry_offline_snapshot_fallback(
     assert row["p10"] is not None
     assert row["p90"] is not None
     assert row["source_layer"] == "open_meteo_archive"
+
+
+def test_climate_telemetry_duckdb_cache_keeps_anomalies_and_iso_dates(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    snapshot = pd.read_parquet(
+        settings.snapshots_dir / "open_meteo_5dist.parquet"
+    )
+    live_rows = snapshot.loc[
+        snapshot["district"] == "Lucknow",
+        [
+            "district",
+            "obs_date",
+            "source",
+            "temperature_2m_max",
+            "temperature_2m_min",
+            "temperature_2m_mean",
+            "precipitation_sum",
+            "et0_fao_evapotranspiration",
+            "soil_moisture_0_to_100cm",
+        ],
+    ].tail(90)
+    assert not live_rows.empty
+
+    fetch_calls = 0
+
+    async def _fetch(*_args: Any, **_kwargs: Any) -> tuple[pd.DataFrame, dict[str, Any]]:
+        nonlocal fetch_calls
+        fetch_calls += 1
+        return live_rows.copy(), {
+            "source": "open_meteo_era5_forecast_seam",
+            "input_sha256": "fixture",
+        }
+
+    monkeypatch.setattr(
+        "agroscore_mrm.api.routes.fetch_district_live_weather", _fetch
+    )
+
+    url = "/api/v1/telemetry/climate?district=Lucknow&window_days=90"
+    first = client.get(url)
+    assert first.status_code == 200
+    assert first.json()["meta"]["source"] == "open_meteo_era5_forecast_seam"
+
+    second = client.get(url)
+    assert second.status_code == 200
+    body = second.json()
+    _assert_envelope(body)
+    assert body["meta"]["source"] == "duckdb_climate_cache"
+    assert body["meta"]["is_cached"] is True
+    assert fetch_calls == 1
+
+    rows = body["data"]["rows"]
+    assert rows
+    assert all(
+        pd.Timestamp(row["date"]).strftime("%Y-%m-%d") == row["date"]
+        for row in rows
+    )
+    latest = rows[-1]
+    for field in (
+        "temp_mean_c_z",
+        "precip_mm_z",
+        "et0_mm_z",
+        "soil_moisture_m3_z",
+        "p10",
+        "p90",
+        "source_layer",
+    ):
+        assert latest[field] is not None
+    assert latest["source_layer"] == "open_meteo_archive"
 
 
 def test_audit_export_by_scenario_and_run_id(client: TestClient) -> None:

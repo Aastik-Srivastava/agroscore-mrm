@@ -1,0 +1,7 @@
+[build]
+base = "frontend"
+command = "pnpm build"
+publish = "dist"
+
+[build.environment]
+VITE_REPLAY_ONLY = "true"

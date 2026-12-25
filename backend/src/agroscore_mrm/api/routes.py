@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -109,6 +110,10 @@ def _df_sha256(df: pd.DataFrame) -> str:
     return sha256_bytes(df.to_csv(index=False).encode("utf-8"))
 
 
+def _snapshot_has_rows(path: Path) -> bool:
+    return path.is_file() and len(pd.read_parquet(path, columns=[])) > 0
+
+
 # ---------------------------------------------------------------------------
 # Health
 # ---------------------------------------------------------------------------
@@ -123,11 +128,15 @@ def get_health(request: Request) -> ApiResponse[HealthData]:
 
     snap_dir = settings.snapshots_dir
     snapshots = {
-        "open_meteo_5dist": (snap_dir / "open_meteo_5dist.parquet").exists(),
-        "open_meteo_baseline_5dist": (
+        "open_meteo_5dist": _snapshot_has_rows(
+            snap_dir / "open_meteo_5dist.parquet"
+        ),
+        "open_meteo_baseline_5dist": _snapshot_has_rows(
             snap_dir / "open_meteo_baseline_5dist.parquet"
-        ).exists(),
-        "agmarknet_5dist": (snap_dir / "agmarknet_5dist.parquet").exists(),
+        ),
+        "agmarknet_5dist": _snapshot_has_rows(
+            snap_dir / "agmarknet_5dist.parquet"
+        ),
     }
     manifest_sha: str = request.app.state.manifest_sha256
     data = HealthData(
@@ -162,6 +171,11 @@ async def get_climate_telemetry(
     fallback_reason: str | None = None
     source = "open_meteo_era5_forecast_seam"
     df = pd.DataFrame()
+    snap_dir = settings.snapshots_dir
+    normals_path = snap_dir / "open_meteo_baseline_5dist.parquet"
+    normals_df = (
+        pd.read_parquet(normals_path) if normals_path.exists() else pd.DataFrame()
+    )
 
     if store.is_cache_fresh(cache_key, ttl_hours=6):
         cached = store.get_climate_daily(district)
@@ -171,19 +185,14 @@ async def get_climate_telemetry(
             source = "duckdb_climate_cache"
 
     if df.empty:
-        snap_dir = settings.snapshots_dir
-        normals_path = snap_dir / "open_meteo_baseline_5dist.parquet"
-        normals_df = (
-            pd.read_parquet(normals_path) if normals_path.exists() else pd.DataFrame()
-        )
-
         try:
             df, prov = await fetch_district_live_weather(
                 district,
                 rolling_days=window_days,
-                normals_df=normals_df,
             )
             source = str(prov.get("source", source))
+            is_cached = bool(prov.get("is_cached", False))
+            fallback_reason = prov.get("fallback_reason")
             if not df.empty:
                 store.upsert_climate_daily(df)
                 store.record_fetch(
@@ -215,12 +224,15 @@ async def get_climate_telemetry(
                 df = live_all.loc[
                     live_all["district"] == district, available_columns
                 ].tail(window_days).reset_index(drop=True)
-                if not df.empty:
-                    df = attach_anomaly_zscores(df, normals_df)
                 source = "parquet_snapshot_open_meteo_5dist"
             else:
                 df = pd.DataFrame()
                 source = "degraded_empty_climate"
+
+    if not df.empty:
+        df = df.copy()
+        df["obs_date"] = pd.to_datetime(df["obs_date"]).dt.strftime("%Y-%m-%d")
+        df = attach_anomaly_zscores(df, normals_df)
 
     df = df.rename(
         columns={

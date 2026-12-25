@@ -7,7 +7,6 @@ import asyncio
 
 import httpx
 import pandas as pd
-
 from agroscore_mrm.config import DISTRICT_COORDINATES, settings
 from agroscore_mrm.data_feeds.agmarknet import fetch_agmarknet_prices
 from agroscore_mrm.data_feeds.open_meteo import (
@@ -62,8 +61,16 @@ async def _run() -> None:
         if settings.data_gov_api_key.strip():
             mandi_df, m_prov = await fetch_agmarknet_prices(districts, client=client)
             mandi_path = snap_dir / "agmarknet_5dist.parquet"
-            mandi_df.to_parquet(mandi_path, index=False)
-            print(f"Saved {mandi_path} ({len(mandi_df)} rows, source={m_prov['source']})")
+            if len(mandi_df) > 0:
+                mandi_df.to_parquet(mandi_path, index=False)
+                print(
+                    f"Saved {mandi_path} "
+                    f"({len(mandi_df)} rows, source={m_prov['source']})"
+                )
+            else:
+                print(
+                    f"[agmarknet] Empty response; preserving existing {mandi_path}."
+                )
         else:
             print("[agmarknet] DATA_GOV_API_KEY not set; skipping agmarknet_5dist.parquet refresh.")
 
