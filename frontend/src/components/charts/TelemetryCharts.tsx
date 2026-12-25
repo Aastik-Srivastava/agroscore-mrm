@@ -280,7 +280,7 @@ function volatility(prices: Value[]) {
 export function MandiChart() {
   const query = useMandi()
   const result = current(query)
-  const { theme, district } = useWorkbench()
+  const { theme, district, dataMode } = useWorkbench()
   const [filter, setFilter] = useState('')
   const rows = result?.data.rows ?? []
   const commodities = [...new Set(rows.map((r) => r.commodity))].sort()
@@ -343,7 +343,7 @@ export function MandiChart() {
           </label>
         )}
       </div>
-      {result?.meta.fallback_reason && (
+      {result?.mode !== 'REPLAY' && result?.meta.fallback_reason && (
         <p className="note metric mt-3">{result.meta.fallback_reason}</p>
       )}
       {prices.some((p) => p != null) ? (
@@ -375,11 +375,16 @@ export function MandiChart() {
               <b>No modal prices available for {district}</b>
               {query.error && <p>{query.error.message}</p>}
               <p>
-                Set <code>DATA_GOV_API_KEY</code> in <code>.env</code>, then run{' '}
-                <code>python scripts/refresh_snapshots.py</code>. For Replay,
-                regenerate the district export.
+                {dataMode === 'REPLAY'
+                  ? 'No live quotes bundled · Agmarknet snapshot unavailable.'
+                  : 'If Agmarknet is configured, refresh the local snapshot with '}
+                {dataMode !== 'REPLAY' && (
+                  <code>python scripts/refresh_snapshots.py</code>
+                )}
               </p>
-              <button onClick={() => void query.refetch()}>Check again</button>
+              {dataMode !== 'REPLAY' && (
+                <button onClick={() => void query.refetch()}>Check again</button>
+              )}
             </>
           )}
         </div>

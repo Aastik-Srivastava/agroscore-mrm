@@ -184,7 +184,7 @@ export function GovernanceMemo() {
                       disabled={memo.isPending}
                       onClick={() => generate({ run_id: selected })}
                     >
-                      Generate SR 11-7 Memo
+                      Generate RBI MRM Memo
                     </button>
                     <button
                       className="action"
@@ -289,7 +289,7 @@ export function GovernanceMemo() {
             {memo.error?.message ??
               (memo.isPending
                 ? 'Preparing committee memo…'
-                : 'Select a saved run or generate a scenario memo to review the SR 11-7 report.')}
+                : 'Select a saved run or generate a scenario memo to review the RBI MRM Guidance (2026) report.')}
           </div>
         )}
       </section>

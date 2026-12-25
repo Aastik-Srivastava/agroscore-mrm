@@ -14,7 +14,7 @@ const descriptions = {
   stress: 'Evaluate credit losses under climate and price shocks.',
   integrity:
     'Review calibration, out-of-distribution checks and feature attribution.',
-  audit: 'Inspect saved runs, paper benchmarks and SR 11-7 memos.',
+  audit: 'Inspect saved runs, paper benchmarks and RBI MRM Guidance (2026) memos.',
 }
 export default function App() {
   const w = useWorkbench()

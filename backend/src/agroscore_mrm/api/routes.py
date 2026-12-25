@@ -782,7 +782,7 @@ def get_run(request: Request, run_id: str) -> ApiResponse[RiskRunDetail]:
 
 
 # ---------------------------------------------------------------------------
-# Audit Export (SR 11-7 Memo)
+# Audit Export (RBI MRM Guidance 2026 Memo)
 # ---------------------------------------------------------------------------
 @router.post("/audit/export", response_model=ApiResponse[AuditExportData])
 def post_audit_export(
@@ -835,7 +835,7 @@ def post_audit_export(
         input_sha256=input_sha,
     )
     final_run_id = memo_meta["run_id"]
-    filename = f"sr11_7_memo_{final_run_id}.md"
+    filename = f"rbi_mrm_2026_memo_{final_run_id}.md"
     meta = ProvenanceMeta(
         run_id=final_run_id,
         source="audit_sr11_7_memo_builder",

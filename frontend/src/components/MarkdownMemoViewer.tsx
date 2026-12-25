@@ -126,7 +126,7 @@ export function MarkdownMemoViewer({
       <div className="memo-letterhead">
         <div>
           <div className="eyebrow">Model Risk Committee</div>
-          <code>SR 11-7 · {runId}</code>
+          <code>RBI MRM 2026 · {runId}</code>
         </div>
         <span className="pill" data-status={status}>
           <i />

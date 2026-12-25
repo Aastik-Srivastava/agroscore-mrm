@@ -269,7 +269,8 @@ def test_audit_export_by_scenario_and_run_id(client: TestClient) -> None:
     _assert_envelope(exp_body)
     md = exp_body["data"]["markdown"]
     assert exp_body["data"]["verdict"] == "RED"
-    assert "SR 11-7 Model Validation" in md
+    assert "RBI MRM Guidance (2026) Model Validation" in md
+    assert "Fed SR 26-2 (April 17, 2026; superseded SR 11-7)" in md
     assert "synthetic_cohort_live_telemetry" in md
     assert "inversion_warning=True" in md
     assert "Reproducibility Appendix (SHA-256)" in md

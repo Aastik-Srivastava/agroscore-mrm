@@ -174,7 +174,7 @@ def compute_seasonal_normals(baseline_df: pd.DataFrame) -> pd.DataFrame:
     if baseline_df.empty:
         return pd.DataFrame()
     work = baseline_df.copy()
-    work["doy"] = pd.to_datetime(work["obs_date"]).dt.dayofyear
+    work["doy"] = pd.to_datetime(work["obs_date"]).dt.day_of_year
     metrics_cols = [
         "temperature_2m_mean",
         "precipitation_sum",
@@ -213,7 +213,7 @@ def attach_anomaly_zscores(
     if live_df.empty or normals_df.empty:
         return live_df
     work = live_df.copy()
-    work["doy"] = pd.to_datetime(work["obs_date"]).dt.dayofyear
+    work["doy"] = pd.to_datetime(work["obs_date"]).dt.day_of_year
     merged = work.merge(normals_df, on=["district", "doy"], how="left")
     for col in (
         "temperature_2m_mean",

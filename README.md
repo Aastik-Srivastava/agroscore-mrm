@@ -31,6 +31,10 @@ An evidence-first risk workstation with an MCP v2 audit server for model-risk re
 
 Weather and market telemetry are not joined to synthetic borrower records to imply observed lending outcomes. Model-risk findings below describe the frozen synthetic cohort and deterministic engine only.
 
+## Regulatory Framing
+
+The primary reference is the Reserve Bank of India's [Guidance on Regulatory Principles for Model Risk Management, 2026](https://www.rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx?prid=64113), issued December 3, 2026. It explicitly addresses models employing AI. The secondary global benchmark is [Fed SR 26-2](https://www.federalreserve.gov/supervisionreg/srletters/SR2602.htm), issued April 17, 2026, which superseded SR 11-7. This synthetic research/demo is not a compliance attestation or an assessment of an RBI-regulated entity.
+
 ## Verified Findings
 
 Verified from the repository's frozen manifest and deterministic engine outputs. Loss figures are in `normalized_exposure_units`.
@@ -61,8 +65,8 @@ The API is available at `http://localhost:8000`; the Vite application is availab
 
 ## Live and Static Replay
 
-- **Live** calls the FastAPI service for deterministic engine results and live telemetry feeds. Weather and Agmarknet may use saved Parquet fallbacks, which are marked in response provenance.
-- **Static Replay** loads the pre-exported `ApiResponse` JSON files from `frontend/public/replay/`. It requires no API process or backend cold start. Build with `VITE_REPLAY_ONLY=true`; the Netlify configuration sets this for deployment.
+- **Live** calls a locally running FastAPI service for deterministic engine results and weather/Agmarknet feeds. Weather and Agmarknet may use saved Parquet fallbacks, which are marked in response provenance.
+- **Static Replay** loads the pre-exported `ApiResponse` JSON files from `frontend/public/replay/`. It requires no API process or backend cold start. The Netlify demo is Replay-only and does not execute requests against a live backend. Build with `VITE_REPLAY_ONLY=true`; the Netlify configuration sets this for deployment.
 
 Run `make export-replay` after updating the frozen model artifacts, paper results, or saved telemetry snapshots. The exporter uses the engine and local artifacts, and keeps missing Agmarknet data explicitly empty.
 
@@ -101,15 +105,7 @@ The server uses stdio for desktop clients and also supports the configured MCP d
 - Archive + Forecast seam handling; soil moisture remains ERA5-only.
 - Train-fitted Ledoit-Wolf covariance for Mahalanobis OOD diagnostics.
 - Seeded single-factor Gaussian copula simulation for VaR and ES₉₅.
-- Deterministic, zero-LLM Jinja2 SR 11-7-style memo generation.
+- Deterministic Jinja2 memo and verdict framed primarily around RBI MRM Guidance (2026), aligned with Fed SR 26-2 (April 17, 2026; superseded SR 11-7) as a secondary global benchmark. Optional LLM commentary is separate, non-authoritative, and disabled by default.
 - Native UBJSON XGBoost model artifact (`baseline_xgb.ubj`).
 - MCP Python SDK `2.4.1` locked; server tools and resources tested with the in-memory MCP `Client`.
 - FastAPI and MCP adapters share one deterministic engine.
-
-## Screenshots and Demo
-
-> Screenshot placeholders: Governance Pulse, Drift & Telemetry, Stress Lab, Model Integrity, and Audit & Benchmarks.
-
-**90-second demo video:** [Link pending](#demo-video-link-pending).
-
-<a id="demo-video-link-pending"></a>

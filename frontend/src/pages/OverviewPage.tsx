@@ -76,11 +76,13 @@ function FeedLedger() {
             </span>
           ) : mandi.isPending ? (
             'Checking…'
+          ) : prices?.mode === 'REPLAY' ? (
+            'No live quotes bundled · Agmarknet snapshot unavailable'
           ) : (
-            (prices?.meta.fallback_reason ??
+            prices?.meta.fallback_reason ??
             (mandi.error
               ? 'Feed unavailable'
-              : 'No quotes · check DATA_GOV_API_KEY'))
+              : 'Quotes unavailable')
           )}
         </p>
       </div>
@@ -157,7 +159,7 @@ export function OverviewPage() {
       <section className="ribbon" aria-live="polite">
         <div className="heading">
           <div className="cluster">
-            <b>SR 11-7 posture</b>
+            <b>RBI MRM Guidance (2026) posture</b>
             {status ? (
               <StatusPill status={status} />
             ) : (

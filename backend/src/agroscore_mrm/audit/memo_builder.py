@@ -1,4 +1,4 @@
-"""Deterministic Jinja2 SR 11-7-style Model Validation Memo builder."""
+"""Deterministic Jinja2 RBI MRM Guidance (2026) memo builder."""
 
 from __future__ import annotations
 
@@ -64,7 +64,11 @@ def _compute_verdict(
     else:
         verdict = "GREEN"
         reason = "All drift, calibration, OOD, and SHAP stability checks within tolerance."
-        rec = "**APPROVE:** Continue standard quarterly SR 11-7 monitoring cadence."
+        rec = (
+            "**APPROVE:** Continue standard quarterly monitoring under RBI MRM "
+            "Guidance (2026), aligned with Fed SR 26-2 (April 17, 2026; "
+            "superseded SR 11-7) as a secondary benchmark."
+        )
     return verdict, reason, rec
 
 
@@ -84,7 +88,7 @@ def build_sr11_7_memo(
     input_sha256: str | None = None,
     llm_commentary: str | None = None,
 ) -> tuple[str, dict[str, Any]]:
-    """Render a deterministic SR 11-7 validation memo from verified engine outputs."""
+    """Render a deterministic RBI MRM Guidance (2026) memo from engine outputs."""
     resolved_shock = shock or CANONICAL_SCENARIOS.get(scenario_id or "el_nino_2023")
     if resolved_shock is None:
         raise ValueError(f"Unknown scenario_id '{scenario_id}'.")

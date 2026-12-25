@@ -1,9 +1,15 @@
-# SR 11-7 Model Validation & Regime-Shift Governance Memo
+# RBI MRM Guidance (2026) Model Validation & Regime-Shift Governance Memo
 
 **Run ID:** `{{ run_id }}`  
 **Generated At:** {{ generated_at }}  
 **Scenario / District:** {{ scenario_label }} ({{ district }})  
 **Governance Verdict:** **{{ verdict }}**
+
+**Primary framework:** RBI Guidance on Regulatory Principles for Model Risk Management, 2026 (issued December 3, 2026; explicitly addresses models employing AI).
+
+**Secondary / global benchmark:** aligned with Fed SR 26-2 (April 17, 2026; superseded SR 11-7).
+
+**Scope:** Synthetic research/demo output, not a compliance attestation or an assessment of an RBI-regulated entity.
 
 ---
 
@@ -22,7 +28,7 @@ This validation memo evaluates the frozen AgroScore XGBoost PD model (`{{ model_
 ## 2. Explicit Data Boundary
 
 > **Data Boundary:** `{{ data_boundary }}`  
-> Live meteorological and mandi telemetry (Open-Meteo ERA5/Forecast, NASA POWER, `data.gov.in` Agmarknet) are real physical observations monitored in their own units. Borrower cohort features, default labels, and stress-test loss distributions are **synthetic paper-benchmark data** (`AgroScore_Research_Paper`), not proprietary bank loan-book records.
+> Live meteorological and mandi telemetry (Open-Meteo ERA5/Forecast, NASA POWER, `data.gov.in` Agmarknet) are real physical observations monitored in their own units. Borrower cohort features, default labels, and stress-test loss distributions are **synthetic paper-benchmark data** (`AgroScore_Research_Paper`), not a real bank loan book or real borrower outcomes.
 
 ---
 
@@ -104,6 +110,8 @@ No adverse-shock PD inversion detected (`inversion_warning=False`).
 ---
 
 ## 10. Optional Qualitative Commentary (LLM Narrator — Non-Authoritative)
+
+The memo findings and governance verdict are deterministic; optional commentary does not generate or change them.
 
 {{ llm_commentary }}
 {% endif %}
